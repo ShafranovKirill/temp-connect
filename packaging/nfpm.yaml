@@ -13,6 +13,14 @@ contents:
     dst: /usr/bin/temp-connect
     file_info:
       mode: 0755
+  - src: temp_connect_web.py
+    dst: /usr/lib/temp-connect/temp_connect_web.py
+  - src: web/index.html
+    dst: /usr/lib/temp-connect/web/index.html
+  - src: web/app.js
+    dst: /usr/lib/temp-connect/web/app.js
+  - src: web/style.css
+    dst: /usr/lib/temp-connect/web/style.css
   - src: packaging/local.tempconnect.Shares.desktop
     dst: /usr/share/applications/local.tempconnect.Shares.desktop
   - src: packaging/local.tempconnect.Shares.svg

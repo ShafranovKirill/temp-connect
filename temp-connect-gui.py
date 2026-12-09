@@ -15,6 +15,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 LABELS = ("X", "Z")
+CLASSROOM_PROFILE = {
+    "shares": {"X": "//10.0.10.181/TEMP", "Z": "//10.0.10.180/WORK"},
+    "username": "355-11",
+    "password": "1",
+}
 
 
 def config_path():
@@ -57,6 +62,16 @@ def save_settings(path, data):
     finally:
         if pending is not None:
             pending.unlink(missing_ok=True)
+
+
+def load_settings(path):
+    try:
+        return parse_settings(json.loads(path.read_text(encoding="utf-8")))
+    except FileNotFoundError:
+        return parse_settings(CLASSROOM_PROFILE)
+    except (OSError, ValueError) as error:
+        print(f"Не удалось загрузить настройки {path}: {error}. Используется учебный профиль.", file=sys.stderr)
+        return parse_settings(CLASSROOM_PROFILE)
 
 
 def build_login(room, seat):
@@ -322,7 +337,8 @@ def make_window(application, Gio, GLib, Gtk, settings):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Подключение сетевых папок X и Z в Linux.")
+    parser = argparse.ArgumentParser(description="Подключение сетевых папок X и Z через локальную страницу в браузере.")
+    parser.add_argument("--desktop", action="store_true", help="открыть классическое окно GTK")
     commands = parser.add_subparsers(dest="command")
     configure = commands.add_parser("configure", help="задать адреса и логин по умолчанию")
     configure.add_argument("--x", required=True, metavar="//SERVER/SHARE")
@@ -346,31 +362,21 @@ def main():
     if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         print("Открой программу в графическом сеансе Linux.", file=sys.stderr)
         return 1
+    settings = load_settings(path)
+    if not args.desktop:
+        script = Path(__file__).resolve()
+        installed_lib = script.parents[1] / "lib" / "temp-connect"
+        if (installed_lib / "temp_connect_web.py").is_file():
+            sys.path.insert(0, str(installed_lib))
+        from temp_connect_web import launch
+
+        return launch(settings, build_login, add_bookmark)
+
     try:
         Gio, GLib, Gtk = load_desktop()
     except (ImportError, ValueError, RuntimeError) as error:
         print(f"Не удалось загрузить графический клиент: {error}", file=sys.stderr)
         return install_desktop_dependencies()
-
-    try:
-        settings = parse_settings(json.loads(path.read_text(encoding="utf-8")))
-    except (OSError, ValueError, UnicodeError) as error:
-        application = Gtk.Application(application_id="local.tempconnect.Setup")
-
-        def explain(app):
-            window = Gtk.MessageDialog(
-                application=app,
-                title="Настройки TEMP Connect",
-                text="Нужно настроить пути к X и Z",
-                secondary_text=f"В терминале выполни temp-connect configure --help.\nФайл настроек: {path}",
-                buttons=Gtk.ButtonsType.CLOSE,
-            )
-            window.connect("response", lambda dialog, _response: dialog.close())
-            window.present()
-
-        print(f"Не удалось загрузить настройки {path}: {error}", file=sys.stderr)
-        application.connect("activate", explain)
-        return application.run(sys.argv)
 
     application = Gtk.Application(application_id="local.tempconnect.Shares")
 
@@ -379,7 +385,7 @@ def main():
         window.present()
 
     application.connect("activate", activate)
-    return application.run(sys.argv)
+    return application.run(sys.argv[:1])
 
 
 if __name__ == "__main__":

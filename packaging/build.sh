@@ -46,8 +46,10 @@ image="Temp-Connect-${TEMP_CONNECT_VERSION}-x86_64.AppImage"
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
 appdir="$build_dir/TempConnect.AppDir"
-mkdir -p -- "$appdir/usr/bin"
+mkdir -p -- "$appdir/usr/bin" "$appdir/usr/lib/temp-connect/web"
 install -m 0755 -- temp-connect-gui.py "$appdir/usr/bin/temp-connect"
+install -m 0644 -- temp_connect_web.py "$appdir/usr/lib/temp-connect/temp_connect_web.py"
+install -m 0644 -- web/index.html web/app.js web/style.css "$appdir/usr/lib/temp-connect/web/"
 install -m 0755 -- packaging/AppRun "$appdir/AppRun"
 install -m 0644 -- packaging/local.tempconnect.Shares.desktop "$appdir/local.tempconnect.Shares.desktop"
 install -m 0644 -- packaging/local.tempconnect.Shares.svg "$appdir/local.tempconnect.Shares.svg"

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TEMP Connect</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <main class="workspace">
+    <header class="page-header">
+      <div>
+        <p class="product-name">TEMP Connect</p>
+        <h1>Сетевые папки</h1>
+      </div>
+      <button id="stop-client" type="button" class="secondary" disabled>Завершить</button>
+    </header>
+
+    <section class="panel connection-panel" aria-labelledby="connection-title">
+      <h2 id="connection-title">Подключение</h2>
+      <form id="connection-form" autocomplete="off">
+        <fieldset id="connection-fields" disabled>
+          <div class="fields">
+            <label for="room">Кабинет
+              <input id="room" type="text" inputmode="numeric" pattern="[0-9]{1,6}" maxlength="6" autocomplete="off" required>
+            </label>
+            <label for="seat">Рабочее место
+              <input id="seat" type="text" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" autocomplete="off" required>
+            </label>
+            <label class="password-field" for="password">Пароль SMB
+              <input id="password" type="password" required>
+            </label>
+          </div>
+          <div class="actions">
+            <button type="submit" class="primary">Подключить</button>
+            <button id="default-login" type="button" class="secondary" hidden>Использовать готовый логин</button>
+          </div>
+        </fieldset>
+      </form>
+      <div id="dependency-action" hidden>
+        <button id="install-dependencies" type="button" class="primary">Установить зависимости</button>
+      </div>
+      <p id="status" class="status" role="status">Проверяем готовность клиента…</p>
+    </section>
+
+    <section class="panel shares-panel" aria-labelledby="shares-title">
+      <h2 id="shares-title">Ресурсы</h2>
+      <ul class="share-list">
+        <li class="share" id="share-X">
+          <span class="drive" aria-hidden="true">X</span>
+          <div class="share-info">
+            <h3>Диск X</h3>
+            <p class="share-path"></p>
+            <p class="share-status" data-state="idle">Ожидает подключения</p>
+          </div>
+          <button type="button" class="secondary open-button" data-share="X" disabled>Открыть X</button>
+        </li>
+        <li class="share" id="share-Z">
+          <span class="drive" aria-hidden="true">Z</span>
+          <div class="share-info">
+            <h3>Диск Z</h3>
+            <p class="share-path"></p>
+            <p class="share-status" data-state="idle">Ожидает подключения</p>
+          </div>
+          <button type="button" class="secondary open-button" data-share="Z" disabled>Открыть Z</button>
+        </li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

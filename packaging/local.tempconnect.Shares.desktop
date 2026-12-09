@@ -6,4 +6,4 @@ Exec=temp-connect
 Icon=local.tempconnect.Shares
 Terminal=false
 Categories=Network;FileTransfer;
-StartupNotify=true
+StartupNotify=false
