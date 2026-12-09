@@ -64,9 +64,15 @@ with urlopen(sys.argv[1], timeout=30) as response:
     fi
 }
 
-printf 'Загрузка %s…\n' "$asset"
-download "$base_url/SHA256SUMS" "$scratch/SHA256SUMS"
-download "$base_url/$asset" "$scratch/$asset"
+source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+if [[ -f $source_dir/SHA256SUMS && -f $source_dir/$asset ]]; then
+    printf 'Использую пакет рядом с установщиком: %s\n' "$asset"
+    cp -- "$source_dir/SHA256SUMS" "$source_dir/$asset" "$scratch/"
+else
+    printf 'Загрузка %s…\n' "$asset"
+    download "$base_url/SHA256SUMS" "$scratch/SHA256SUMS"
+    download "$base_url/$asset" "$scratch/$asset"
+fi
 expected=$(awk -v name="$asset" '$2 == name { print $1 }' "$scratch/SHA256SUMS")
 [[ $expected =~ ^[[:xdigit:]]{64}$ ]] || fail 'В релизе отсутствует контрольная сумма пакета.'
 (cd "$scratch" && printf '%s  %s\n' "$expected" "$asset" | sha256sum --status -c -) || fail 'Контрольная сумма пакета не совпала.'
