@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+if [ "${APPDIR:-}" = "" ]; then
+    APPDIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+fi
+
+exec /usr/bin/python3 "$APPDIR/usr/bin/temp-connect" "$@"

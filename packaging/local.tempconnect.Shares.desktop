@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Temp Connect
+Comment=Подключение сетевых папок X и Z
+Exec=temp-connect
+Icon=local.tempconnect.Shares
+Terminal=false
+Categories=Network;FileTransfer;
+StartupNotify=true
