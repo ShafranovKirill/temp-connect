@@ -1,0 +1,114 @@
+name: Linux packages
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build DEB, RPM and AppImages
+        run: |
+          bash -n packaging/build.sh
+          sh -n packaging/AppRun
+          bash -n temp-connect-install.sh
+          python3 -m py_compile temp-connect-gui.py
+          version=0.0.0
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version=${GITHUB_REF_NAME#v}
+          fi
+          packaging/build.sh "$version"
+          (cd dist && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: temp-connect-linux
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.AppImage
+            dist/SHA256SUMS
+            dist/temp-connect-install.sh
+          if-no-files-found: error
+
+  package-smoke:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ubuntu:24.04
+            package: deb
+          - image: debian:trixie
+            package: deb
+          - image: fedora:44
+            package: rpm
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: temp-connect-linux
+          path: artifacts/dist
+      - name: Install package and check native GTK
+        env:
+          IMAGE: ${{ matrix.image }}
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          docker run --rm -i -v "$PWD/artifacts/dist:/packages:ro" "$IMAGE" sh -s -- "$PACKAGE" <<'SMOKE'
+          set -eu
+          case "$1" in
+            deb)
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y /packages/temp-connect_*_all.deb dbus-x11 xvfb xauth passwd
+              ;;
+            rpm)
+              dnf install -y /packages/temp-connect-*.noarch.rpm dbus-daemon xorg-x11-server-Xvfb xorg-x11-xauth shadow-utils
+              ;;
+          esac
+          useradd --create-home ci-smoke
+          temp-connect --help
+          test -f /usr/share/applications/local.tempconnect.Shares.desktop
+          timeout 60s runuser -u ci-smoke -- env GSK_RENDERER=cairo dbus-run-session -- xvfb-run -a temp-connect --check
+          SMOKE
+
+  appimage-smoke:
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            architecture: x86_64
+          - runner: ubuntu-24.04-arm
+            architecture: aarch64
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: temp-connect-linux
+          path: artifacts/dist
+      - name: Install system GTK dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi gir1.2-gtk-4.0 gvfs-backends dbus-x11 xvfb xauth
+      - name: Check native GTK without FUSE
+        env:
+          APPIMAGE_ARCH: ${{ matrix.architecture }}
+          GSK_RENDERER: cairo
+        run: |
+          test "$(uname -m)" = "$APPIMAGE_ARCH"
+          images=(artifacts/dist/Temp-Connect-*"$APPIMAGE_ARCH".AppImage)
+          test "${#images[@]}" = 1
+          chmod +x "${images[0]}"
+          timeout 60s dbus-run-session -- xvfb-run -a "${images[0]}" --appimage-extract-and-run --check

@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 LABELS = ("X", "Z")
+SYSTEM_PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
 CLASSROOM_PROFILE = {
     "shares": {"X": "//10.0.10.181/TEMP", "Z": "//10.0.10.180/WORK"},
     "username": "355-11",
@@ -120,26 +121,33 @@ def load_desktop():
 
 
 def install_desktop_dependencies():
-    if shutil.which("dnf"):
-        command = ["dnf", "install", "python3-gobject", "gtk4", "gvfs-smb"]
-    elif shutil.which("apt-get"):
-        command = ["apt-get", "install", "python3-gi", "gir1.2-gtk-4.0", "gvfs-backends"]
+    if manager := shutil.which("dnf", path=SYSTEM_PATH):
+        command = [manager, "install", "-y", "python3-gobject", "gtk4", "gvfs-smb"]
+    elif manager := shutil.which("apt-get", path=SYSTEM_PATH):
+        command = [manager, "install", "-y", "python3-gi", "gir1.2-gtk-4.0", "gvfs-backends"]
     else:
         print("Установи PyGObject, GTK 4 и модуль SMB для GVFS из репозитория системы.", file=sys.stderr)
         return 1
+    terminal = sys.stdin.isatty()
     if os.geteuid() != 0:
-        command.insert(0, "sudo")
-    print(shlex.join(command))
-    if not sys.stdin.isatty() or input("Установить зависимости? [д/Н] ").strip().casefold() not in {"д", "да", "y", "yes"}:
-        return 1
+        helper = shutil.which("sudo" if terminal else "pkexec", path=SYSTEM_PATH)
+        if not helper:
+            print(f"Установи зависимости из терминала: sudo {shlex.join(command)}", file=sys.stderr)
+            return 1
+        command.insert(0, helper)
+    if terminal:
+        print(shlex.join(command))
+        if input("Установить зависимости? [д/Н] ").strip().casefold() not in {"д", "да", "y", "yes"}:
+            return 1
     try:
         result = subprocess.run(command, check=False)
     except OSError as error:
         print(error, file=sys.stderr)
         return 1
-    if result.returncode == 0:
-        print("Зависимости установлены. Запусти программу снова в графическом сеансе.")
-    return result.returncode
+    if result.returncode != 0:
+        return result.returncode
+    os.environ["TEMP_CONNECT_DEPS_RELAUNCHED"] = "1"
+    os.execv(sys.executable, [sys.executable, *sys.argv])
 
 
 def make_window(application, Gio, GLib, Gtk, settings):
@@ -337,8 +345,10 @@ def make_window(application, Gio, GLib, Gtk, settings):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Подключение сетевых папок X и Z через локальную страницу в браузере.")
-    parser.add_argument("--desktop", action="store_true", help="открыть классическое окно GTK")
+    parser = argparse.ArgumentParser(description="Подключение сетевых папок X и Z в окне TEMP Connect.")
+    parser.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--connect-default", action="store_true", help="подключить X и Z с предзаполненным профилем при запуске")
+    parser.add_argument("--check", action="store_true", help="проверить графические зависимости и окно без подключения к сети")
     commands = parser.add_subparsers(dest="command")
     configure = commands.add_parser("configure", help="задать адреса и логин по умолчанию")
     configure.add_argument("--x", required=True, metavar="//SERVER/SHARE")
@@ -363,26 +373,33 @@ def main():
         print("Открой программу в графическом сеансе Linux.", file=sys.stderr)
         return 1
     settings = load_settings(path)
-    if not args.desktop:
-        script = Path(__file__).resolve()
-        installed_lib = script.parents[1] / "lib" / "temp-connect"
-        if (installed_lib / "temp_connect_web.py").is_file():
-            sys.path.insert(0, str(installed_lib))
-        from temp_connect_web import launch
-
-        return launch(settings, build_login, add_bookmark)
-
     try:
         Gio, GLib, Gtk = load_desktop()
     except (ImportError, ValueError, RuntimeError) as error:
         print(f"Не удалось загрузить графический клиент: {error}", file=sys.stderr)
+        if args.check or os.environ.get("TEMP_CONNECT_DEPS_RELAUNCHED"):
+            return 1
         return install_desktop_dependencies()
 
-    application = Gtk.Application(application_id="local.tempconnect.Shares")
+    if args.check:
+        test_app = Gtk.Application(application_id="local.tempconnect.Check", flags=Gio.ApplicationFlags.NON_UNIQUE)
+        if not test_app.register():
+            return 1
+        window = make_window(test_app, Gio, GLib, Gtk, settings)
+        window.close()
+        print("TEMP Connect: графическое окно и модуль SMB готовы.")
+        return 0
 
+    application = Gtk.Application(application_id="local.tempconnect.Shares")
     def activate(app):
-        window = app.get_active_window() or make_window(app, Gio, GLib, Gtk, settings)
+        window = app.get_active_window()
+        if window is not None:
+            window.present()
+            return
+        window = make_window(app, Gio, GLib, Gtk, settings)
         window.present()
+        if args.connect_default and settings[1] and settings[2]:
+            GLib.idle_add(window.default_button.emit, "clicked")
 
     application.connect("activate", activate)
     return application.run(sys.argv[:1])

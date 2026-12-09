@@ -33,12 +33,14 @@ download 'https://github.com/AppImage/appimagetool/releases/download/1.9.1/appim
     'ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0' "$tools/appimagetool"
 download 'https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64' \
     '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d' "$tools/runtime-x86_64"
+download 'https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-aarch64' \
+    '00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444' "$tools/runtime-aarch64"
 tar -xzf "$tools/nfpm.tar.gz" -C "$tools" nfpm
 chmod +x -- "$tools/appimagetool" "$tools/nfpm"
 
 deb="temp-connect_${TEMP_CONNECT_VERSION}-1_all.deb"
 rpm="temp-connect-${TEMP_CONNECT_VERSION}-1.noarch.rpm"
-image="Temp-Connect-${TEMP_CONNECT_VERSION}-x86_64.AppImage"
+images=()
 
 "$tools/nfpm" package --config packaging/nfpm.yaml --packager deb --target "$dist/$deb"
 "$tools/nfpm" package --config packaging/nfpm.yaml --packager rpm --target "$dist/$rpm"
@@ -46,19 +48,22 @@ image="Temp-Connect-${TEMP_CONNECT_VERSION}-x86_64.AppImage"
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
 appdir="$build_dir/TempConnect.AppDir"
-mkdir -p -- "$appdir/usr/bin" "$appdir/usr/lib/temp-connect/web"
+mkdir -p -- "$appdir/usr/bin"
 install -m 0755 -- temp-connect-gui.py "$appdir/usr/bin/temp-connect"
-install -m 0644 -- temp_connect_web.py "$appdir/usr/lib/temp-connect/temp_connect_web.py"
-install -m 0644 -- web/index.html web/app.js web/style.css "$appdir/usr/lib/temp-connect/web/"
 install -m 0755 -- packaging/AppRun "$appdir/AppRun"
 install -m 0644 -- packaging/local.tempconnect.Shares.desktop "$appdir/local.tempconnect.Shares.desktop"
 install -m 0644 -- packaging/local.tempconnect.Shares.svg "$appdir/local.tempconnect.Shares.svg"
 install -m 0644 -- packaging/local.tempconnect.Shares.svg "$appdir/.DirIcon"
 
-ARCH=x86_64 VERSION="$TEMP_CONNECT_VERSION" APPIMAGE_EXTRACT_AND_RUN=1 \
-    "$tools/appimagetool" --runtime-file "$tools/runtime-x86_64" "$appdir" "$dist/$image"
+for architecture in x86_64 aarch64; do
+    image="Temp-Connect-${TEMP_CONNECT_VERSION}-${architecture}.AppImage"
+    ARCH="$architecture" VERSION="$TEMP_CONNECT_VERSION" APPIMAGE_EXTRACT_AND_RUN=1 \
+        "$tools/appimagetool" --runtime-file "$tools/runtime-$architecture" "$appdir" "$dist/$image"
+    images+=("$image")
+done
+install -m 0755 -- temp-connect-install.sh "$dist/temp-connect-install.sh"
 
 (
     cd -- "$dist"
-    sha256sum "$deb" "$rpm" "$image" > SHA256SUMS
+    sha256sum "$deb" "$rpm" "${images[@]}" temp-connect-install.sh > SHA256SUMS
 )
