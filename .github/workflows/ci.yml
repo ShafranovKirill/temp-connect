@@ -62,14 +62,25 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
           PACKAGE: ${{ matrix.package }}
+          GSK_RENDERER: cairo
         run: |
+          if [[ "$IMAGE" == ubuntu:24.04 ]]; then
+            packages=("$PWD"/artifacts/dist/temp-connect_*_all.deb)
+            test "${#packages[@]}" = 1
+            sudo apt-get -o Acquire::Retries=2 update
+            sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends "${packages[0]}" dbus-x11 xvfb xauth
+            temp-connect --help
+            test -f /usr/share/applications/local.tempconnect.Shares.desktop
+            timeout 60s dbus-run-session -- xvfb-run -a temp-connect --check
+            exit
+          fi
           docker run --rm -i -v "$PWD/artifacts/dist:/packages:ro" "$IMAGE" sh -s -- "$PACKAGE" <<'SMOKE'
           set -eu
           case "$1" in
             deb)
               export DEBIAN_FRONTEND=noninteractive
               apt-get update
-              apt-get install -y /packages/temp-connect_*_all.deb dbus-x11 xvfb xauth passwd
+              apt-get install -y --no-install-recommends /packages/temp-connect_*_all.deb dbus-x11 xvfb xauth passwd
               ;;
             rpm)
               dnf install -y /packages/temp-connect-*.noarch.rpm dbus-daemon xorg-x11-server-Xvfb xorg-x11-xauth shadow-utils
