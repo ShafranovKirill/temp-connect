@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version=1.1.1
+version=1.1.2
 base_url="https://github.com/ShafranovKirill/temp-connect/releases/download/v$version"
 system_path=/usr/sbin:/usr/bin:/sbin:/bin
 

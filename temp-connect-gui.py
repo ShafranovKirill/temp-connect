@@ -159,6 +159,7 @@ def make_window(application, Gio, GLib, Gtk, settings):
             self.results = {}
             self.targets = iter(())
             self.secret = ""
+            self.save_password = False
             self.username = ""
             self.source = None
             self.uri = ""
@@ -190,6 +191,8 @@ def make_window(application, Gio, GLib, Gtk, settings):
                 form.attach(label, 0, index, 1, 1)
                 form.attach(field, 1, index, 1, 1)
 
+            self.remember_password = Gtk.CheckButton(label="Запомнить пароль в системной связке ключей", active=True)
+            root.append(self.remember_password)
             self.status = Gtk.Label(xalign=0, wrap=True)
             root.append(self.status)
             actions = Gtk.Box(spacing=8)
@@ -236,6 +239,7 @@ def make_window(application, Gio, GLib, Gtk, settings):
                 self.password.grab_focus()
                 return
             self.secret = secret
+            self.save_password = self.remember_password.get_active()
             self.username = username
             self.results.clear()
             self.targets = iter(shares)
@@ -277,7 +281,7 @@ def make_window(application, Gio, GLib, Gtk, settings):
             self.cancellable.cancel()
             return GLib.SOURCE_REMOVE
 
-        def answer_password(self, operation, _message, _user, domain, _flags, username):
+        def answer_password(self, operation, _message, _user, domain, flags, username):
             self.ask_count += 1
             if self.ask_count > 1 or self.close_requested:
                 operation.reply(Gio.MountOperationResult.ABORTED)
@@ -285,7 +289,8 @@ def make_window(application, Gio, GLib, Gtk, settings):
             operation.set_username(username)
             operation.set_domain(domain or "")
             operation.set_password(self.secret)
-            operation.set_password_save(Gio.PasswordSave.NEVER)
+            if self.save_password and flags & Gio.AskPasswordFlags.SAVING_SUPPORTED:
+                operation.set_password_save(Gio.PasswordSave.PERMANENTLY)
             operation.reply(Gio.MountOperationResult.HANDLED)
 
         def mounted(self, source, answer, username):
